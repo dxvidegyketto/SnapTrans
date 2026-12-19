@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="hu">
+  <head>
+    <meta charset="UTF-8" />
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body {
+        width: 100vw;
+        height: 100vh;
+        min-height: 100vh;
+        overflow: hidden;
+        background: rgba(15, 17, 23, 0.45);
+        cursor: crosshair;
+        user-select: none;
+        font-family: system-ui, -apple-system, sans-serif;
+      }
+      #hint {
+        position: fixed;
+        top: 16px;
+        left: 50%;
+        transform: translateX(-50%);
+        background: rgba(20, 20, 24, 0.9);
+        color: #f1f5f9;
+        padding: 8px 16px;
+        border-radius: 999px;
+        font-size: 13px;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        pointer-events: none;
+      }
+      #box {
+        position: fixed;
+        border: 2px solid #38bdf8;
+        background: rgba(56, 189, 248, 0.15);
+        display: none;
+        pointer-events: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="hint">Jelöld ki a lefordítandó területet • ESC: Mégse</div>
+    <div id="box"></div>
+
+    <script>
+      const box = document.getElementById("box");
+      const hint = document.getElementById("hint");
+      let startX = 0, startY = 0, dragging = false;
+
+      if (!window.__TAURI__ || !window.__TAURI__.core) {
+        hint.textContent = "HIBA: window.__TAURI__.core nem érhető el!";
+      }
+
+      const invoke = window.__TAURI__?.core?.invoke;
+
+      window.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") {
+          dragging = false;
+          box.style.display = "none";
+          invoke?.("hide_overlay");
+        }
+      });
+
+      window.addEventListener("mousedown", (e) => {
+        if (e.button !== 0) return;
+        dragging = true;
+        startX = e.clientX;
+        startY = e.clientY;
+        box.style.left = `${startX}px`;
+        box.style.top = `${startY}px`;
+        box.style.width = "0px";
+        box.style.height = "0px";
+        box.style.display = "block";
+      });
+
+      window.addEventListener("mousemove", (e) => {
+        if (!dragging) return;
+        const x = Math.min(startX, e.clientX);
+        const y = Math.min(startY, e.clientY);
+        const w = Math.abs(e.clientX - startX);
+        const h = Math.abs(e.clientY - startY);
+        box.style.left = `${x}px`;
+        box.style.top = `${y}px`;
+        box.style.width = `${w}px`;
+        box.style.height = `${h}px`;
+      });
+
+      window.addEventListener("mouseup", async (e) => {
+        if (!dragging) return;
+        dragging = false;
+        box.style.display = "none";
+
+        const scale = window.devicePixelRatio || 1;
+        const x = Math.round(Math.min(startX, e.clientX) * scale);
+        const y = Math.round(Math.min(startY, e.clientY) * scale);
+        const width = Math.round(Math.abs(e.clientX - startX) * scale);
+        const height = Math.round(Math.abs(e.clientY - startY) * scale);
+
+        hint.textContent = `Elengedve: x=${x}, y=${y}, w=${width}, h=${height}`;
+
+        if (width < 10 || height < 10) {
+          hint.textContent = "Túl kicsi kijelölés (< 10 px)";
+          return;
+        }
+
+        const source_lang = localStorage.getItem("snaptrans_sl") || "auto";
+        const target_lang = localStorage.getItem("snaptrans_tl") || "hu";
+
+        try {
+          await invoke("translate_region", {
+            x,
+            y,
+            width,
+            height,
+            sourceLang: source_lang,
+            targetLang: target_lang,
+          });
+        } catch (err) {
+          hint.textContent = `HIBA: ${err}`;
+        }
+      });
+    </script>
+  </body>
+</html>
